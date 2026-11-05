@@ -1,0 +1,124 @@
+
+# ==========================================
+# Visual Studio Code
+# ==========================================
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+!.vscode/launch.json
+!.vscode/tasks.json
+.history/
+
+# ==========================================
+# Python
+# ==========================================
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyd
+*.pyc
+*.pyo
+
+# Virtual environments
+venv/
+.venv/
+env/
+ENV/
+virtualenv/
+
+# Python tools
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.nox/
+.coverage
+.coverage.*
+htmlcov/
+.pytype/
+.dmypy.json
+.pyre/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Packaging
+build/
+dist/
+*.egg-info/
+.eggs/
+wheels/
+pip-wheel-metadata/
+
+# ==========================================
+# Cython
+# ==========================================
+*.c
+*.cpp
+*.html
+*.so
+*.pyd
+*.pxd.bak
+cython_debug/
+
+# ==========================================
+# C / C++
+# ==========================================
+*.o
+*.obj
+*.a
+*.lib
+*.dll
+*.exe
+*.out
+*.so
+*.dylib
+*.class
+
+# Compiling
+bin/
+obj/
+build/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+compile_commands.json
+Makefile
+
+# ==========================================
+# IDE / Build systems
+# ==========================================
+.vs/
+.vscode/
+.idea/
+*.sln
+*.suo
+*.user
+*.code-workspace
+
+# ==========================================
+# Debug / Logs
+# ==========================================
+*.log
+*.tmp
+*.bak
+*.swp
+*.swo
+core
+core.*
+
+# ==========================================
+# OS
+# ==========================================
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ==========================================
+# temporary files and local configurations
+# ==========================================
+.env
+.env.*
+!.env.example
+*.local

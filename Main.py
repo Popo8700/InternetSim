@@ -1,3 +1,14 @@
+import os
+import sys
+
+if sys.platform == "win32":
+    # Python >= 3.8 does not search PATH for the DLLs of extension modules:
+    # register the mongo-cxx-driver (vcpkg) bin directory before importing them
+    os.add_dll_directory(os.environ.get(
+        "MONGOCXX_BIN_DIR",
+        os.path.join(os.environ.get("VCPKG_ROOT", r"C:\dev\vcpkg"), "installed", "x64-windows", "bin"),
+    ))
+
 from Topology import Topology
 from Scheduler import Scheduler
 from AS import AS
