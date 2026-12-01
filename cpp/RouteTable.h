@@ -8,6 +8,8 @@
 #include <unordered_set>
 #include <mutex>
 #include <utility>
+#include <string>
+#include <vector>
 
 #include <bsoncxx/builder/basic/document.hpp>
 #include <mongocxx/client.hpp>
@@ -32,11 +34,28 @@ private:
 
     int ASN;
 
-    static const string DBName;
-
     static mutex indexCreationMutex;
 
     static unordered_map<int, bool> indexCreationFlag;
+
+    // Snapshot mode. An entry is the state of one prefix in this table: its candidate routes (adjRIB),
+    // its best route and its needUpdateBest flag; it exists if at least one of the three is present.
+    // "changed" records the entries modified since the last snapshot, each with a hash of its content
+    // at that snapshot (0 if it did not exist), so that an entry modified and then restored is not
+    // saved again. Like the tables, it is only modified while the AS lock is held.
+    static bool trackChanges;
+
+    unordered_map<unsigned int, size_t> changed;
+
+    bool hasEntry(unsigned int prefixKey) const;
+
+    size_t entryHash(unsigned int prefixKey);
+
+    vector<unsigned int> entryKeys() const;
+
+    void markChanged(unsigned int prefixKey);
+
+    string entryDocument(const string &snapshotId, unsigned int prefixKey);
 
 public:
     RouteTable(int ASN);
@@ -76,6 +95,23 @@ public:
     int getOriginAS(const string &prefix);
 
     vector<shared_ptr<Route> > getRoutes(const string &prefix = "");
+
+    // Snapshots (called only while no simulation is running)
+    static void setTracking(bool enabled);
+
+    vector<long long> countChanges();
+
+    vector<string> exportEntries(const string &snapshotId, bool all);
+
+    void clearChanges();
+
+    long long countEntries() const;
+
+    static int documentAS(const string &document);
+
+    void loadEntry(const string &document);
+
+    string dumpState();
 };
 
 #endif

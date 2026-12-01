@@ -48,3 +48,22 @@ cdef extern from "../cpp/RouteTable.h":
 
         unsigned long long countRoute()
 
+        # Snapshots
+        @staticmethod
+        void setTracking(bool)
+
+        vector[long long] countChanges() except +
+
+        vector[string] exportEntries(const string&, bool) except +
+
+        void clearChanges()
+
+        long long countEntries()
+
+        @staticmethod
+        int documentAS(const string&) except +
+
+        void loadEntry(const string&) except +
+
+        string dumpState() except +
+

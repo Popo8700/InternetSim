@@ -1,5 +1,8 @@
 #include "RouteTable.h"
 
+#include <algorithm>
+#include <stdexcept>
+
 RouteTable::RouteTable(int ASN)
 {
     this->ASN = ASN;
@@ -15,6 +18,7 @@ shared_ptr<Route> RouteTable::insertRoute(shared_ptr<Route> route)
     string peerAS = Trie::splitFirstAS(route->ASPath);
     shared_ptr<Route> rt;
     unsigned int prefixKey = Trie::getKey(prefix);
+    markChanged(prefixKey);
 
     try
     {
@@ -90,6 +94,7 @@ shared_ptr<Route> RouteTable::updateBestRoute(shared_ptr<Route> route)
     shared_ptr<Route> rt, bstRt;
     string prefix = route->prefix;
     unsigned int prefixKey = Trie::getKey(prefix);
+    markChanged(prefixKey);
     bstRt = nullptr;
 
     try
@@ -212,6 +217,7 @@ shared_ptr<Route> RouteTable::updateBestRoute(shared_ptr<Route> route)
 bool RouteTable::withdrawRoute(const string &peerAS, const string &prefix)
 {
     unsigned int prefixKey = Trie::getKey(prefix);
+    markChanged(prefixKey);
     shared_ptr<Route> route;
     route = make_shared<Route>();
 
@@ -237,6 +243,7 @@ bool RouteTable::withdrawRoute(const string &peerAS, const string &prefix)
 void RouteTable::deleteRoute(shared_ptr<Route> route)
 {
     unsigned int prefixKey = Trie::getKey(route->prefix);
+    markChanged(prefixKey);
 
     needUpdateBest.insert(prefixKey);
 
@@ -261,6 +268,7 @@ void RouteTable::deleteRouteByPeerAS(const string &peerAS, const string &prefix)
     if (prefix != "")
     {
         unsigned int prefixKey = Trie::getKey(prefix);
+        markChanged(prefixKey);
 
         if (adjRIB.find(prefixKey) != adjRIB.end())
         {
@@ -283,6 +291,8 @@ void RouteTable::deleteRouteByPeerAS(const string &peerAS, const string &prefix)
     {
         for (auto &item : adjRIB)
         {
+            markChanged(item.first);
+
             if (adjRIB[item.first].eraseByPeerAS(peerAS))
             {
                 adjRIB.erase(item.first);
@@ -317,7 +327,7 @@ void RouteTable::showRouteInDB(const string &prefix)
     try
     {
         auto client = MongoManager::acquire();
-        auto collection = (*client)["RouteTable"][to_string(this->ASN % 2000)];
+        auto collection = (*client)[MongoManager::databaseName()][to_string(this->ASN % 2000)];
 
         bsoncxx::builder::basic::document queryBuilder;
         queryBuilder.append(bsoncxx::builder::basic::kvp("AS", (int32_t)this->ASN));
@@ -587,7 +597,6 @@ unsigned long long RouteTable::countRoute()
 
 unordered_map<int, bool> RouteTable::indexCreationFlag;
 mutex RouteTable::indexCreationMutex;
-const string RouteTable::DBName = "RouteTable";
 
 void RouteTable::store2DB()
 {
@@ -615,7 +624,7 @@ void RouteTable::store2DB()
     {
         auto client = MongoManager::acquire();
         int shardIndex = this->ASN % 2000;
-        auto collection = (*client)[DBName][to_string(shardIndex)];
+        auto collection = (*client)[MongoManager::databaseName()][to_string(shardIndex)];
 
         bool indexCreated = false;
 
@@ -658,6 +667,11 @@ void RouteTable::store2DB()
     }
     */
 
+    for (unsigned int prefixKey : entryKeys()) // the tables are emptied below
+    {
+        markChanged(prefixKey);
+    }
+
     MongoManager::initialize();
 
     vector<mongocxx::model::update_one> updates;
@@ -693,7 +707,7 @@ void RouteTable::store2DB()
     {
         auto client = MongoManager::acquire();
         int shardIndex = this->ASN % 2000;
-        auto collection = (*client)[DBName][to_string(shardIndex)];
+        auto collection = (*client)[MongoManager::databaseName()][to_string(shardIndex)];
 
         bool indexCreated = false;
 
@@ -742,7 +756,7 @@ void RouteTable::fetchFromDB(const vector<string> &prefixes)
     try
     {
         auto client = MongoManager::acquire();
-        auto collection = (*client)[DBName][to_string(this->ASN % 2000)];
+        auto collection = (*client)[MongoManager::databaseName()][to_string(this->ASN % 2000)];
 
         bsoncxx::builder::basic::document queryBuilder;
         queryBuilder.append(bsoncxx::builder::basic::kvp("AS", (int32_t)this->ASN));
@@ -795,4 +809,288 @@ void RouteTable::fetchFromDB(const vector<string> &prefixes)
         cerr << "RouteTable::fetchFromDB Error: " << e.what() << endl;
         exit(EXIT_FAILURE);
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Versioned snapshots (snapshot mode, batchSize = -1). All these functions run while no
+// simulation is in progress, except markChanged, which runs inside the methods that modify an
+// entry, under the AS lock.
+// ---------------------------------------------------------------------------------------------
+
+bool RouteTable::trackChanges = false;
+
+void RouteTable::setTracking(bool enabled)
+{
+    trackChanges = enabled;
+}
+
+bool RouteTable::hasEntry(unsigned int prefixKey) const
+{
+    return adjRIB.count(prefixKey) || bestRoute.count(prefixKey) || needUpdateBest.count(prefixKey);
+}
+
+vector<unsigned int> RouteTable::entryKeys() const
+{
+    vector<unsigned int> keys;
+
+    for (const auto &item : adjRIB)
+        keys.push_back(item.first);
+
+    for (const auto &item : bestRoute)
+        if (!adjRIB.count(item.first))
+            keys.push_back(item.first);
+
+    for (unsigned int prefixKey : needUpdateBest)
+        if (!adjRIB.count(prefixKey) && !bestRoute.count(prefixKey))
+            keys.push_back(prefixKey);
+
+    return keys;
+}
+
+long long RouteTable::countEntries() const
+{
+    long long n = (long long)adjRIB.size();
+
+    for (const auto &item : bestRoute)
+        if (!adjRIB.count(item.first))
+            ++n;
+
+    for (unsigned int prefixKey : needUpdateBest)
+        if (!adjRIB.count(prefixKey) && !bestRoute.count(prefixKey))
+            ++n;
+
+    return n;
+}
+
+size_t RouteTable::entryHash(unsigned int prefixKey)
+{
+    // Hash of the content of an entry (its document without the snapshot id); 0 if it does not exist
+    if (!hasEntry(prefixKey))
+        return 0;
+
+    return hash<string>{}(entryDocument("", prefixKey)) | 1;
+}
+
+void RouteTable::markChanged(unsigned int prefixKey)
+{
+    // Called before an entry is modified: the first time after a snapshot it records the hash of the
+    // entry as it was at that snapshot
+    if (trackChanges && changed.find(prefixKey) == changed.end())
+    {
+        changed.emplace(prefixKey, entryHash(prefixKey));
+    }
+}
+
+vector<long long> RouteTable::countChanges()
+{
+    long long docs = 0, created = 0, deleted = 0;
+
+    for (const auto &item : changed)
+    {
+        size_t now = entryHash(item.first);
+
+        if (now == item.second)
+            continue; // unchanged, or created and removed again: nothing to save
+
+        ++docs;
+        if (item.second == 0)
+            ++created;
+        if (now == 0)
+            ++deleted;
+    }
+
+    return {docs, created, deleted};
+}
+
+vector<string> RouteTable::exportEntries(const string &snapshotId, bool all)
+{
+    vector<string> documents;
+
+    if (all)
+    {
+        for (unsigned int prefixKey : entryKeys())
+            documents.push_back(entryDocument(snapshotId, prefixKey));
+    }
+    else
+    {
+        for (const auto &item : changed)
+            if (entryHash(item.first) != item.second)
+                documents.push_back(entryDocument(snapshotId, item.first));
+    }
+
+    return documents;
+}
+
+void RouteTable::clearChanges()
+{
+    changed.clear();
+}
+
+string RouteTable::entryDocument(const string &snapshotId, unsigned int prefixKey)
+{
+    using bsoncxx::builder::basic::kvp;
+    using bsoncxx::builder::basic::make_document;
+
+    const string &prefix = Trie::getValue(prefixKey);
+
+    bsoncxx::builder::basic::document doc{};
+    if (!snapshotId.empty())
+        doc.append(kvp("s", snapshotId));
+    doc.append(kvp("a", (int32_t)this->ASN));
+    doc.append(kvp("p", prefix));
+
+    if (!hasEntry(prefixKey))
+    {
+        doc.append(kvp("x", true)); // tombstone: the entry no longer exists
+    }
+    else
+    {
+        auto rib = adjRIB.find(prefixKey);
+        if (rib != adjRIB.end())
+        {
+            bsoncxx::builder::basic::array groups{};
+            rib->second.toBSON(groups);
+            doc.append(kvp("r", groups));
+        }
+
+        auto best = bestRoute.find(prefixKey);
+        if (best != bestRoute.end())
+        {
+            const Route &b = best->second;
+            Route candidate;
+
+            if (b.prefix == prefix && rib != adjRIB.end() && rib->second.findPath(b.ASPath, candidate) &&
+                candidate.origin == b.origin && candidate.localPref == b.localPref && candidate.community == b.community)
+            {
+                doc.append(kvp("b", b.ASPath)); // the best route is the candidate with this AS path
+            }
+            else
+            {
+                // A best route that is not a candidate (e.g. obsolete after a withdrawal): all its attributes
+                doc.append(kvp("b", make_document(kvp("f", b.prefix), kvp("p", b.ASPath), kvp("o", b.origin),
+                                                  kvp("l", (int32_t)b.localPref), kvp("c", b.community))));
+            }
+        }
+
+        if (needUpdateBest.count(prefixKey))
+            doc.append(kvp("u", true));
+    }
+
+    bsoncxx::document::value value = doc.extract();
+    return string(reinterpret_cast<const char *>(value.view().data()), value.view().length());
+}
+
+int RouteTable::documentAS(const string &document)
+{
+    bsoncxx::document::view doc(reinterpret_cast<const uint8_t *>(document.data()), document.size());
+    return doc["a"].get_int32().value;
+}
+
+void RouteTable::loadEntry(const string &document)
+{
+    // Replaces the whole entry with the version in the document (called with tracking off)
+    bsoncxx::document::view doc(reinterpret_cast<const uint8_t *>(document.data()), document.size());
+    string prefix(doc["p"].get_string().value);
+    unsigned int prefixKey = Trie::getKey(prefix);
+
+    adjRIB.erase(prefixKey);
+    bestRoute.erase(prefixKey);
+    needUpdateBest.erase(prefixKey);
+
+    if (doc["x"])
+        return; // tombstone
+
+    if (doc["r"])
+    {
+        Trie &trie = adjRIB[prefixKey];
+
+        // The Trie prepends groups and records: inserting them in reverse order restores the saved order
+        vector<bsoncxx::document::view> groups;
+        for (const auto &group : doc["r"].get_array().value)
+            groups.push_back(group.get_document().value);
+
+        for (auto group = groups.rbegin(); group != groups.rend(); ++group)
+        {
+            string origin((*group)["o"].get_string().value);
+            unsigned short localPref = (unsigned short)(*group)["l"].get_int32().value;
+            vector<string> paths, communities;
+
+            for (const auto &path : (*group)["p"].get_array().value)
+                paths.emplace_back(path.get_string().value);
+
+            if ((*group)["c"])
+            {
+                for (const auto &community : (*group)["c"].get_array().value)
+                    communities.emplace_back(community.get_string().value);
+            }
+            else
+            {
+                communities.assign(paths.size(), "");
+            }
+
+            if (communities.size() != paths.size())
+                throw runtime_error("snapshot document with communities not parallel to the paths: " + prefix);
+
+            for (size_t i = paths.size(); i-- > 0;)
+                trie.insert(make_shared<Route>(prefix, localPref, paths[i], origin, communities[i]));
+        }
+    }
+
+    if (auto best = doc["b"])
+    {
+        if (best.type() == bsoncxx::type::k_string)
+        {
+            string ASPath(best.get_string().value);
+            Route candidate;
+            auto rib = adjRIB.find(prefixKey);
+
+            if (rib == adjRIB.end() || !rib->second.findPath(ASPath, candidate))
+                throw runtime_error("snapshot document whose best route is not a candidate: " + prefix);
+
+            bestRoute[prefixKey] = Route(prefix, candidate.localPref, ASPath, candidate.origin, candidate.community);
+        }
+        else
+        {
+            bsoncxx::document::view b = best.get_document().value;
+            bestRoute[prefixKey] = Route(string(b["f"].get_string().value), (unsigned short)b["l"].get_int32().value,
+                                         string(b["p"].get_string().value), string(b["o"].get_string().value),
+                                         string(b["c"].get_string().value));
+        }
+    }
+
+    if (doc["u"])
+        needUpdateBest.insert(prefixKey);
+}
+
+string RouteTable::dumpState()
+{
+    // Text form of every entry, independent of the snapshot documents: used by the tests
+    vector<string> lines;
+
+    for (unsigned int prefixKey : entryKeys())
+    {
+        string line = Trie::getValue(prefixKey);
+
+        auto rib = adjRIB.find(prefixKey);
+        line += (rib == adjRIB.end()) ? string(" | no table") : " | table " + rib->second.describe();
+
+        auto best = bestRoute.find(prefixKey);
+        if (best == bestRoute.end())
+            line += " | no best";
+        else
+            line += " | best (" + best->second.prefix + "," + best->second.origin + "," + to_string(best->second.localPref) +
+                    ") [" + best->second.ASPath + "|" + best->second.community + "]";
+
+        if (needUpdateBest.count(prefixKey))
+            line += " | needUpdateBest";
+
+        lines.push_back(line);
+    }
+
+    sort(lines.begin(), lines.end());
+
+    string text;
+    for (const string &line : lines)
+        text += line + "\n";
+    return text;
 }

@@ -76,6 +76,13 @@ public:
     void clearRoute();
 
     void store2DB(bsoncxx::builder::basic::array &routes);
+
+    // Snapshots: read-only access to the routes, in the order of the Trie
+    void toBSON(bsoncxx::builder::basic::array &groups) const;
+
+    bool findPath(const string &ASPath, Route &route) const;
+
+    string describe() const;
 };
 
 #endif

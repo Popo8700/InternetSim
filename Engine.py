@@ -20,13 +20,34 @@ class CommandType(Enum):
     STORE = auto()
 
 
-class Engine:
-    __slots__ = ("threadNum", "batchSize", "taskQueue", "scheduler", "command", "prefixInMem", "prefixInDB")
+def offloadingEnabled(config):
+    """The single switch between the two alternative modes, set by batchSize in config.ini:
+    a positive batchSize enables the traditional offloading (Store; writes to RouteTable),
+    -1 disables it and enables the snapshots (Store; creates a snapshot)."""
 
-    def __init__(self, config):
+    batchSize = int(config["Setting"]["batchSize"])
+
+    if batchSize == -1:
+        return False
+
+    if batchSize > 0:
+        return True
+
+    raise ValueError(f"Invalid batchSize {batchSize}: use a positive number (offloading) or -1 (snapshots)")
+
+
+class Engine:
+    __slots__ = ("threadNum", "batchSize", "taskQueue", "scheduler", "command", "prefixInMem", "prefixInDB", "snapshots")
+
+    def __init__(self, config, snapshots=None):
 
         self.threadNum = int(config["Setting"]["threadNum"])
         self.batchSize = int(config["Setting"]["batchSize"])  # -1 means do not enable offloading
+
+        if offloadingEnabled(config) and snapshots is not None:
+            raise ValueError("Snapshots and offloading are alternative: set batchSize = -1 to use snapshots")
+
+        self.snapshots = snapshots  # Snapshot.SnapshotDB of the simulation, or None
 
         self.taskQueue = Queue()
         self.scheduler = Scheduler()
@@ -45,13 +66,16 @@ class Engine:
             ("Store;", CommandType.STORE)
         ]
 
-    def parseDescriptionFile(self, descriptionFilePath, topology):
+    def parseDescriptionFile(self, descriptionFilePath, topology, startAfterLine=0):
         with open(descriptionFilePath, "r") as f:
 
             policyFlag = None  # Mark the type of the strategy block, None means no read-in
             policy = ""
 
-            for line in f:
+            for lineNum, line in enumerate(f, 1):
+
+                if lineNum <= startAfterLine:  # already executed before the restored snapshot
+                    continue
 
                 if line.startswith("#") or not line.strip():
                     continue
@@ -74,10 +98,16 @@ class Engine:
 
                             self.simulate(topology, "refresh")
 
+                            if self.snapshots is not None:
+                                self.snapshots.recordPolicy("routing", policy)
+
                         elif policyFlag == CommandType.CHANGE_NON_BGP_POLICY:
                             ASes = interpreter.changeNonBGPPolicy(topology, policy)
                             
                             self.simulate(topology, "change", {"ROV ASes" : ASes})
+
+                            if self.snapshots is not None:
+                                self.snapshots.recordPolicy("nonbgp", policy)
 
                         policyFlag = None
                         policy = ""
@@ -163,6 +193,10 @@ class Engine:
 
                                     topology.ASes[ASN].showRouteInDB(prefix)
                             
+                        elif command[1] == CommandType.STORE and self.batchSize == -1:
+
+                            self.storeSnapshot(topology, descriptionFilePath, lineNum)
+
                         elif command[1] == CommandType.STORE:
                                 
                             for AS in topology.ASes:
@@ -371,5 +405,16 @@ class Engine:
 
         print("Simulation complete")
 
-    def run(self, config, topology):
-        self.parseDescriptionFile(config["Path"]["descriptionFilePath"], topology)
+    def storeSnapshot(self, topology, descriptionFilePath, lineNum):
+        """Store; in snapshot mode: a new snapshot of the converged state; the tables stay in memory."""
+
+        if self.snapshots is None:
+            raise RuntimeError(f"Store; at line {lineNum}: snapshot mode (batchSize = -1) needs a simulation database (--snapshot-db)")
+
+        if not self.taskQueue.empty():
+            raise RuntimeError(f"Store; at line {lineNum}: some commands are not simulated yet (add Simulate; before Store;)")
+
+        self.snapshots.store(topology, descriptionFilePath, lineNum)
+
+    def run(self, descriptionFilePath, topology, startAfterLine=0):
+        self.parseDescriptionFile(descriptionFilePath, topology, startAfterLine)

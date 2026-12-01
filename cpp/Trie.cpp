@@ -321,3 +321,75 @@ void Trie::store2DB(bsoncxx::builder::basic::array &routes)
 
     clearRoute();
 }
+
+void Trie::toBSON(bsoncxx::builder::basic::array &groups) const
+{
+    using bsoncxx::builder::basic::kvp;
+
+    if (!root)
+        return;
+
+    // One group per (origin, localPref), as in the Trie; "c" (communities, parallel to "p") only if one is not empty
+    for (auto &child : root->children)
+    {
+        bsoncxx::builder::basic::array paths{}, communities{};
+        bool hasCommunity = false;
+
+        for (auto &record : child->records)
+        {
+            paths.append(record.first);
+            communities.append(record.second);
+            hasCommunity = hasCommunity || !record.second.empty();
+        }
+
+        bsoncxx::builder::basic::document group{};
+        group.append(kvp("o", getValue(child->origin)));
+        group.append(kvp("l", (int32_t)child->localPref));
+        group.append(kvp("p", paths));
+        if (hasCommunity)
+            group.append(kvp("c", communities));
+
+        groups.append(group);
+    }
+}
+
+bool Trie::findPath(const string &ASPath, Route &route) const
+{
+    if (!root)
+        return false;
+
+    for (auto &child : root->children)
+    {
+        for (auto &record : child->records)
+        {
+            if (record.first == ASPath)
+            {
+                route.origin = getValue(child->origin);
+                route.localPref = child->localPref;
+                route.ASPath = record.first;
+                route.community = record.second;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+string Trie::describe() const
+{
+    string text;
+
+    if (!root)
+        return text;
+
+    for (auto &child : root->children)
+    {
+        text += "(" + getValue(child->origin) + "," + to_string(child->localPref) + ":";
+        for (auto &record : child->records)
+        {
+            text += " [" + record.first + "|" + record.second + "]";
+        }
+        text += ")";
+    }
+    return text;
+}

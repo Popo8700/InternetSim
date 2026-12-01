@@ -5,6 +5,14 @@ unique_ptr<mongocxx::instance> MongoManager::instance = nullptr;
 unique_ptr<mongocxx::pool> MongoManager::pool = nullptr;
 once_flag MongoManager::flag;
 
+string MongoManager::databaseName()
+{
+    // Database of the offloading and of the traditional Store; ("RouteTable").
+    // The tests set INTERNETSIM_MONGO_DB to a temporary database, so they never touch "RouteTable".
+    const char *name = getenv("INTERNETSIM_MONGO_DB");
+    return (name != nullptr && name[0] != '\0') ? string(name) : string("RouteTable");
+}
+
 void MongoManager::initialize()
 {
     call_once(flag, [&]()

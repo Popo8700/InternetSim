@@ -1,5 +1,7 @@
 import json
 
+from cython.operator cimport dereference as deref, preincrement as inc
+
 cdef class AS:
     def __cinit__(self, ASN):
         self.ASN = ASN
@@ -995,3 +997,77 @@ cdef class AS:
 
     def getOriginAS(self, prefix):
         return routeTables[self.ASN].getOriginAS(prefix.encode("utf-8"))
+
+    # Snapshots. The routing tables live in this module, so every operation on them starts here.
+    # Called only while no simulation is running.
+
+    @staticmethod
+    def setTracking(enabled):
+        """Start (or stop) recording the entries modified since the last snapshot."""
+        RouteTable.setTracking(enabled)
+
+    @staticmethod
+    def countChanges():
+        """(documents, created entries, deleted entries) that a delta snapshot would write now."""
+        cdef long long docs = 0, created = 0, deleted = 0
+        cdef vector[long long] counts
+        cdef unordered_map[int, RouteTable*].iterator it = routeTables.begin()
+
+        while it != routeTables.end():
+            counts = deref(it).second.countChanges()
+            docs += counts[0]
+            created += counts[1]
+            deleted += counts[2]
+            inc(it)
+
+        return docs, created, deleted
+
+    @staticmethod
+    def exportEntries(int ASN, snapshotId, bint full):
+        """BSON documents (bytes) of the entries of an AS: all of them, or only the changed ones."""
+        return routeTables[ASN].exportEntries(snapshotId.encode("utf-8"), full)
+
+    @staticmethod
+    def clearChanges():
+        cdef unordered_map[int, RouteTable*].iterator it = routeTables.begin()
+
+        while it != routeTables.end():
+            deref(it).second.clearChanges()
+            inc(it)
+
+    @staticmethod
+    def countEntries():
+        cdef long long n = 0
+        cdef unordered_map[int, RouteTable*].iterator it = routeTables.begin()
+
+        while it != routeTables.end():
+            n += deref(it).second.countEntries()
+            inc(it)
+
+        return n
+
+    @staticmethod
+    def loadEntry(bytes document):
+        """Replace an entry with the version in a snapshot document (or remove it, for a tombstone)."""
+        cdef string doc = document
+        cdef int ASN = RouteTable.documentAS(doc)
+
+        if routeTables.find(ASN) == routeTables.end():
+            raise ValueError(f"AS {ASN} of a snapshot document is not in the topology")
+
+        routeTables[ASN].loadEntry(doc)
+
+    @staticmethod
+    def dumpState():
+        """Text form of all the entries of all the ASes, one sorted line per entry (for the tests)."""
+        cdef unordered_map[int, RouteTable*].iterator it = routeTables.begin()
+        lines = []
+
+        while it != routeTables.end():
+            ASN = deref(it).first
+            for line in deref(it).second.dumpState().decode("utf-8").splitlines():
+                lines.append(f"{ASN} {line}")
+            inc(it)
+
+        lines.sort()
+        return "\n".join(lines)

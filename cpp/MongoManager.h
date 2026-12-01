@@ -8,6 +8,7 @@
 #include <string>
 #include <mutex>
 #include <iostream>
+#include <cstdlib>
 
 using namespace std;
 
@@ -28,6 +29,8 @@ public:
     static void initialize();
 
     static mongocxx::pool::entry acquire();
+
+    static string databaseName();
 };
 
 #endif
