@@ -381,19 +381,44 @@ class TestDeleteBranch(SnapshotTestCase):
         cls.second = cls.simulate("--snapshot-db", cls.db, "--snapshot-id", "S0", "--description", cls.write("d2.txt", A2 + "Store;\n"))
         cls.third = cls.simulate("--snapshot-db", cls.db, "--snapshot-id", "S1", "--description", cls.write("d3.txt", ATTACK_Q + "Store;\n"))
 
-        cls.documentsBefore = cls.client[cls.db]["rib"].count_documents({})
+        # What an interrupted Store; leaves (a PENDING snapshot with its documents) and a missing rib index:
+        # the dry run must leave both as they are, the real deletion cleans them up when it opens the database
+        database = cls.client[cls.db]
+        database["snapshots"].insert_one({"_id": "S4", "parentId": "S2", "type": "delta", "status": "PENDING"})
+        database["rib"].insert_one({"s": "S4", "a": 64501, "p": R, "x": True})
+        database["rib"].drop_index("s_1_a_1_p_1")
+
+        cls.before = cls.databaseState()
         cls.dryRun = cls.simulate("--snapshot-db", cls.db, "--delete-branch", "S1", "--dry-run")
-        cls.documentsAfterDryRun = cls.client[cls.db]["rib"].count_documents({})
+        cls.afterDryRun = cls.databaseState()
         cls.deletion = cls.simulate("--snapshot-db", cls.db, "--delete-branch", "S1")
+        cls.afterDeletion = cls.databaseState()
         cls.restoredS2 = cls.simulate("--snapshot-db", cls.db, "--snapshot-id", "S2", "--description", "nothing.txt")
 
+    @classmethod
+    def databaseState(cls):
+        """Every document of both collections and the names of the rib indexes."""
+        database = cls.client[cls.db]
+        return {
+            "snapshots": list(database["snapshots"].find().sort("_id")),
+            "rib": list(database["rib"].find().sort("_id")),
+            "indexes": sorted(database["rib"].index_information()),
+        }
+
     def test_dry_run_only_shows_the_plan(self):
-        self.assertIn("Would delete 2 snapshots (S1, S3)", self.dryRun.output)
-        self.assertEqual(self.documentsAfterDryRun, self.documentsBefore)
+        self.assertIn("Would remove the incomplete snapshot S4 (PENDING)", self.dryRun.output)
+        self.assertRegex(self.dryRun.output, r"Would delete 2 snapshots \(S1, S3\) and their \d+ rib documents; kept: S0, S2\n")
+        self.assertNotIn("Removed", self.dryRun.output)
+        self.assertNotIn("Deleted", self.dryRun.output)
+        self.assertEqual(self.afterDryRun, self.before)  # not a single document or index changed
+        self.assertNotIn("s_1_a_1_p_1", self.afterDryRun["indexes"])
 
     def test_branch_and_descendants_are_deleted(self):
         self.assertEqual(set(self.snapshots(self.db)), {"S0", "S2"})
-        self.assertEqual(self.client[self.db]["rib"].count_documents({"s": {"$in": ["S1", "S3"]}}), 0)
+        self.assertEqual(self.client[self.db]["rib"].count_documents({"s": {"$in": ["S1", "S3", "S4"]}}), 0)
+        self.assertIn("Removed the incomplete snapshot S4 (PENDING)", self.deletion.output)
+        self.assertIn("Deleting 2 snapshots (S1, S3)", self.deletion.output)
+        self.assertIn("s_1_a_1_p_1", self.afterDeletion["indexes"])
 
     def test_shared_ancestor_and_other_branch_remain_restorable(self):
         self.assertEqual(self.rebuild(self.db, "S0"), self.first.dump("S0"))

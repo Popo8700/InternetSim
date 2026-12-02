@@ -51,11 +51,12 @@ def inputFingerprint(config):
 
 
 class SnapshotDB:
-    def __init__(self, name, config, mustExist):
+    def __init__(self, name, config, mustExist, dryRun=False):
         """Open the database of a logical simulation.
 
         mustExist=True: the database must already exist (restoring a snapshot, deleting a branch).
         mustExist=False: a new simulation; the database must not contain snapshots yet.
+        dryRun=True: preview of --delete-branch; the database is only read, never written.
         """
         client = MongoClient(MONGO_URI, serverSelectionTimeoutMS=5000)
 
@@ -68,7 +69,7 @@ class SnapshotDB:
         self.rib = self.db["rib"]
         self.snapshots = self.db["snapshots"]
 
-        self.removeIncomplete()
+        self.removeIncomplete(dryRun)
 
         if not mustExist and self.snapshots.count_documents({}) > 0:
             raise SnapshotError(
@@ -76,15 +77,20 @@ class SnapshotDB:
                 f"continue it with --snapshot-id, or start a new simulation in a new database"
             )
 
-        self.rib.create_index([("s", ASCENDING), ("a", ASCENDING), ("p", ASCENDING)], unique=True)
+        if not dryRun:
+            self.rib.create_index([("s", ASCENDING), ("a", ASCENDING), ("p", ASCENDING)], unique=True)
 
         self.head = None        # snapshot created or restored last by this run: parent of the next one
         self.policies = []      # policy and ROV blocks applied since the root: [kind, text]
         self.savedPolicies = 0  # how many of them are already saved in the chain of the head
 
-    def removeIncomplete(self):
-        """Remove the snapshots left PENDING (Store; interrupted) or DELETING (deletion interrupted)."""
+    def removeIncomplete(self, dryRun=False):
+        """Remove the snapshots left PENDING (Store; interrupted) or DELETING (deletion interrupted).
+        In a dry run, only say which ones a real run would remove."""
         for snapshot in self.snapshots.find({"status": {"$ne": "COMMITTED"}}, {"_id": 1, "status": 1}):
+            if dryRun:
+                print(f"Would remove the incomplete snapshot {snapshot['_id']} ({snapshot['status']})")
+                continue
             self.rib.delete_many({"s": snapshot["_id"]})
             self.snapshots.delete_one({"_id": snapshot["_id"]})
             print(f"Removed the incomplete snapshot {snapshot['_id']} ({snapshot['status']})")
@@ -271,7 +277,8 @@ class SnapshotDB:
         No other snapshot depends on them, so the others remain restorable. The snapshots are deleted
         from the leaves upwards: an interruption leaves a consistent tree.
         """
-        snapshots = self.loadAll()
+        # Only committed snapshots: a real run has already removed the incomplete ones when opening the database
+        snapshots = {i: s for i, s in self.loadAll().items() if s["status"] == "COMMITTED"}
         if snapshotId not in snapshots:
             raise SnapshotError(f"the snapshot {snapshotId} does not exist in {self.name}")
 

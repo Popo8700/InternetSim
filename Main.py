@@ -75,7 +75,7 @@ def main(argv=None):
     offloading = offloadingEnabled(config)
 
     if args.delete_branch:
-        SnapshotDB(args.snapshot_db, config, mustExist=True).deleteSubtree(args.delete_branch, args.dry_run)
+        SnapshotDB(args.snapshot_db, config, mustExist=True, dryRun=args.dry_run).deleteSubtree(args.delete_branch, args.dry_run)
         return
 
     if offloading and args.snapshot_db:
