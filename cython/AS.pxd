@@ -92,7 +92,7 @@ cdef class AS:
     cpdef void addFilter(self, peerASN, filterType, match, action)
 
     @staticmethod
-    cdef void announcePrefix(int, const string&, Processor) noexcept nogil
+    cdef void announcePrefix(int, const string&, const string&, Processor) noexcept nogil
     
     @staticmethod
     cdef void withdrawPrefix(int, const string&, const string&, Processor)

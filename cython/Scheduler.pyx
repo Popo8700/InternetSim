@@ -30,7 +30,11 @@ cdef class Scheduler:
                 
                 if record[0] == "Announce":
                     
-                    AS.announcePrefix(record[1], record[2].encode('utf-8'), processor)
+                    if len(record) == 3:
+                        AS.announcePrefix(record[1], record[2].encode('utf-8'), ("").encode('utf-8'), processor)
+
+                    else:  # Type-N: record[3] is the fake suffix "s1 ... sN" of the AS path
+                        AS.announcePrefix(record[1], record[2].encode('utf-8'), record[3].encode('utf-8'), processor)
                     
                 elif record[0] == "Withdraw":
 

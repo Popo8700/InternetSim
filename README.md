@@ -42,7 +42,7 @@ Run the regression test on the two example descriptions:
 python3 -m unittest discover -s tests -v
 ```
 
-The same command runs `tests/test_snapshots.py`, end-to-end tests of the snapshots on a 3-AS topology. They need a MongoDB server on `localhost:27017` (otherwise they are skipped) and write only to temporary databases (`snaptest_*`, and `internetsim_test_*` for the offloading, selected through the `INTERNETSIM_MONGO_DB` environment variable), dropped at the end. Rebuild with `--force` after changing any file in `cpp/`: Cython does not track those files.
+The same command runs `tests/test_snapshots.py` and `tests/test_typen.py`, end-to-end tests of the snapshots and of the Type-N announcements on topologies of 3 and 4 ASes. They need a MongoDB server on `localhost:27017` (otherwise they are skipped) and write only to temporary databases (`snaptest_*`, and `internetsim_test_*` for the offloading, selected through the `INTERNETSIM_MONGO_DB` environment variable), dropped at the end. Rebuild with `--force` after changing any file in `cpp/`: Cython does not track those files.
 
 ### Offloading or versioned snapshots
 
@@ -70,6 +70,26 @@ python3 Main.py --snapshot-db snap_tesi01 --delete-branch S1                # de
 * `Store;` requires the commands before it to be simulated (`Simulate;`). A MongoDB error does not create a snapshot; the changes are saved by the next `Store;`.
 * A restore needs an existing database and the same input files (relationships, policies, AS-SET, ROV-Set, Invalid-Set). The policy and ROV blocks of the description are restored with the tables.
 * Only one run at a time should write to a simulation database. The database has two collections: `rib` (one document per version of an AS-prefix entry) and `snapshots` (one document per snapshot, linked by `parentId`).
+
+### Type-N attacks
+
+In a Type-N hijack the attacker H does not claim to own the prefix P (that is a Type-0, `AS H announce P;`): it announces P with a fake AS path `H s1 ... sN` that ends with the legitimate origin `sN`. N is the number of ASes after H. The description gives the fake suffix explicitly:
+
+```
+AS 64500 announce 203.0.113.0/24;
+Simulate;
+Prepend with [64500], AS 64510 announce 203.0.113.0/24;
+Simulate;
+```
+
+The neighbors of 64510 receive the AS path `64510 64500` (Type-1); with `Prepend with [64501, 64500], ...` they would receive `64510 64501 64500` (Type-2).
+
+* `Prepend with` is the syntax of the InternetSimCentrality fork: it is not BGP prepending (repeating one's own ASN), it gives the fake suffix.
+* Only the first announcement of H changes. H keeps its own origin route, and the rest is the normal propagation: loop detection (an AS of the suffix discards the announcement), ROV (which checks the last AS of the path, the apparent origin), policies, preferences and valley-free export.
+* The suffix must be non-empty, contain only ASes of the topology and not contain H; an invalid line stops the description with an error that names the line. The program does not check that the suffix is a realistic Type-N path (real links between its ASes, no real link between H and `s1`): that is up to the description.
+* Put the legitimate announcement and the attack on the same prefix in different steps (`Simulate;` in between): two announcements of the same prefix in one step depend on the threads.
+* The fake suffix exists only in that first announcement: if H re-announces P later (the refresh after a `Change routing policy` block on one of its sessions), its neighbors receive the plain path `H`, i.e. a Type-0.
+* Snapshots and offloading need nothing special: the fake routes are normal routes.
 
 ### Windows
 

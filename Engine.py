@@ -11,6 +11,7 @@ from Extension import Extension
 
 class CommandType(Enum):
     ANNOUNCE = auto()
+    ANNOUNCE_TYPE_N = auto()
     WITHDRAW = auto()
     SIMULATE = auto()
     CHANGE_ROUTING_POLICY = auto()
@@ -36,6 +37,43 @@ def offloadingEnabled(config):
     raise ValueError(f"Invalid batchSize {batchSize}: use a positive number (offloading) or -1 (snapshots)")
 
 
+def typeNTask(line, lineNum, topology):
+    """The task of a Type-N announcement, "Prepend with [s1, ..., sN], AS H announce P;": H announces P to its
+    neighbors with the fake AS path "H s1 ... sN", whose last AS sN is the apparent origin. "Prepend" is the
+    syntax of the fork InternetSimCentrality, not the BGP prepending of one's own ASN. Only the AS numbers are
+    checked: whether the suffix is a realistic Type-N path (real links, a single fake link H-s1) is up to the
+    description."""
+
+    result = re.match(r"Prepend with \[([^\]]*)\], AS (\d+) announce (.+);", line)
+
+    if not result:
+        raise SyntaxError(f"Invalid command at line {lineNum}: {line.strip()} (expected: Prepend with [s1, ..., sN], AS H announce P;)")
+
+    ASN, prefix = int(result.group(2)), result.group(3)
+    items = [item.strip() for item in result.group(1).split(",")]
+
+    if items == [""]:
+        raise ValueError(f"Line {lineNum}: the suffix of the Type-N announcement is empty")
+
+    for item in items:
+        if not re.fullmatch(r"[0-9]+", item):
+            raise ValueError(f"Line {lineNum}: invalid AS number '{item}' in the suffix")
+
+    suffix = [int(item) for item in items]
+
+    if ASN not in topology.ASes:
+        raise ValueError(f"Line {lineNum}: invalid AS number: {ASN} (the attacker is not in the topology)")
+
+    for number in suffix:
+        if number not in topology.ASes:
+            raise ValueError(f"Line {lineNum}: invalid AS number: {number} (the suffix contains an AS that is not in the topology)")
+
+    if ASN in suffix:
+        raise ValueError(f"Line {lineNum}: the attacker AS {ASN} cannot be in its own suffix")
+
+    return ("Announce", ASN, prefix, " ".join(map(str, suffix)))
+
+
 class Engine:
     __slots__ = ("threadNum", "batchSize", "taskQueue", "scheduler", "command", "prefixInMem", "prefixInDB", "snapshots")
 
@@ -57,6 +95,7 @@ class Engine:
 
         self.command = [
             ("AS (\d+) announce (.+);", CommandType.ANNOUNCE),
+            ("Prepend with ", CommandType.ANNOUNCE_TYPE_N),  # Type-N attack, parsed by typeNTask
             ("AS (\d+) withdraw (.+);", CommandType.WITHDRAW),
             ("Simulate;", CommandType.SIMULATE),
             ("Change routing policy:", CommandType.CHANGE_ROUTING_POLICY),
@@ -134,6 +173,10 @@ class Engine:
                                 raise ValueError(f"Invalid AS number: {ASN}")
 
                             self.taskQueue.put(("Announce", ASN, prefix))
+
+                        elif command[1] == CommandType.ANNOUNCE_TYPE_N:
+
+                            self.taskQueue.put(typeNTask(line, lineNum, topology))
 
                         elif command[1] == CommandType.WITHDRAW:
 

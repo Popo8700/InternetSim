@@ -273,10 +273,14 @@ cdef class AS:
         return f"AS(ASN={self.ASN}, peers={peers[self.ASN]})"
 
     @staticmethod
-    cdef void announcePrefix(int ASN, const string& prefix, Processor processor) noexcept nogil:
+    cdef void announcePrefix(int ASN, const string& prefix, const string& fakeSuffix, Processor processor) noexcept nogil:
         cdef:
             shared_ptr[Message] message
             shared_ptr[Route] route
+            string ASPath = to_string(ASN)
+
+        if fakeSuffix != "":  # Type-N attack: the neighbors receive "ASN s1 ... sN"
+            ASPath += string(" ") + fakeSuffix
         
         route = make_shared[Route](Route(prefix, 100, "", "IGP", ""))
         locks[ASN].lock()
@@ -285,7 +289,7 @@ cdef class AS:
 
         for peer in peers[ASN]:
             
-            message = make_shared[Message](Message("A", peer, ASN, prefix, to_string(ASN), "IGP"))
+            message = make_shared[Message](Message("A", peer, ASN, prefix, ASPath, "IGP"))
             processor.addMessage(message)
 
     @staticmethod
