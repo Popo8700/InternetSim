@@ -1,0 +1,38 @@
+# Prove d'uso con 20 prefissi, file 02_typeN.txt: attacchi Type-N sulla linea principale.
+# Riparte da S2 e crea S3, S4, S5. Prefissi e ruoli degli AS: vedi 00_base.txt.
+# Comando: python Main.py --snapshot-db prove20 --snapshot-id S2 --description description/prove_20/02_typeN.txt
+# Ripresa nel mezzo del file: python Main.py --snapshot-db prove20 --snapshot-id S3
+# ripristina S3 ed esegue solo i passi dopo il suo Store;. Crea S9 e S10, che devono coincidere con S4 e S5.
+# Se questo file viene modificato dopo aver creato S3, la ripresa viene rifiutata.
+
+# S3: attacco Type-1 su P9 da parte di un tier-1, AS 6762
+# Percorso annunciato: 6762 265673. Il percorso vero da AS 6762 passa per 7049 o 27951 e 264758.
+Prepend with [265673], AS 6762 announce 100.64.9.0/24;
+Simulate;
+AS 400205 show routes 100.64.9.0/24;
+AS 60598 show routes 100.64.9.0/24;
+AS 393838 show routes 100.64.9.0/24;
+Store;
+
+# S4: attacchi Type-2 su P7 e Type-3 su P19
+# P7: AS 9002 annuncia 9002 7016 399295 (falso solo il collegamento 9002-7016).
+# P19: AS 8220 annuncia 8220 2116 44381 199999 (falso solo il collegamento 8220-2116).
+Prepend with [7016, 399295], AS 9002 announce 100.64.7.0/24;
+Prepend with [2116, 44381, 199999], AS 8220 announce 100.64.19.0/24;
+Simulate;
+AS 400205 show routes 100.64.7.0/24;
+AS 60598 show routes 100.64.7.0/24;
+AS 393838 show routes 100.64.7.0/24;
+AS 400205 show routes 100.64.19.0/24;
+AS 60598 show routes 100.64.19.0/24;
+AS 393838 show routes 100.64.19.0/24;
+Store;
+
+# S5: attacco Type-1 su P2: AS 12389 finge un collegamento diretto con AS 15169
+# Percorso annunciato: 12389 15169. AS 15169 scarta la route, perche' contiene il suo numero.
+Prepend with [15169], AS 12389 announce 100.64.2.0/24;
+Simulate;
+AS 400205 show routes 100.64.2.0/24;
+AS 60598 show routes 100.64.2.0/24;
+AS 393838 show routes 100.64.2.0/24;
+Store;

@@ -1,0 +1,24 @@
+# Prove d'uso con 10 prefissi, file 01_type0.txt: attacchi Type-0.
+# Riparte da S0 e crea S1, S2. Prefissi e ruoli degli AS: vedi 00_base.txt.
+# Comando: python Main.py --snapshot-db prove10 --snapshot-id S0 --description description/prove_10/01_type0.txt
+# Ripresa nel mezzo del file: python Main.py --snapshot-db prove10 --snapshot-id S1
+# ripristina S1 ed esegue solo il passo dopo il suo Store;. Crea S7, che deve coincidere con S2.
+# Se questo file viene modificato dopo aver creato S1, la ripresa viene rifiutata.
+
+# S1: attacco Type-0 su P8: AS 6939 annuncia come proprio il prefisso di AS 19124
+# Il prefisso ha due origini: ogni AS sceglie tra la route vera e quella dell'attaccante.
+AS 6939 announce 100.64.8.0/24;
+Simulate;
+AS 400205 show routes 100.64.8.0/24;
+AS 60598 show routes 100.64.8.0/24;
+AS 393838 show routes 100.64.8.0/24;
+Store;
+
+# S2: attacco Type-0 su P2 da parte di uno stub, AS 212940
+# L'attaccante e' uno stub con due soli fornitori.
+AS 212940 announce 100.64.2.0/24;
+Simulate;
+AS 400205 show routes 100.64.2.0/24;
+AS 60598 show routes 100.64.2.0/24;
+AS 393838 show routes 100.64.2.0/24;
+Store;

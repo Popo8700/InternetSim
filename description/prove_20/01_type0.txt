@@ -1,0 +1,24 @@
+# Prove d'uso con 20 prefissi, file 01_type0.txt: attacchi Type-0.
+# Riparte da S0 e crea S1, S2. Prefissi e ruoli degli AS: vedi 00_base.txt.
+# Comando: python Main.py --snapshot-db prove20 --snapshot-id S0 --description description/prove_20/01_type0.txt
+
+# S1: due attacchi Type-0 nello stesso passo, su prefissi diversi
+# AS 6939 dirotta P8 (vittima AS 19124); lo stub AS 212940 dirotta P18 (vittima AS 64198).
+AS 6939 announce 100.64.8.0/24;
+AS 212940 announce 100.64.18.0/24;
+Simulate;
+AS 400205 show routes 100.64.8.0/24;
+AS 60598 show routes 100.64.8.0/24;
+AS 393838 show routes 100.64.8.0/24;
+AS 400205 show routes 100.64.18.0/24;
+AS 60598 show routes 100.64.18.0/24;
+AS 393838 show routes 100.64.18.0/24;
+Store;
+
+# S2: un tier-1 contro un altro: AS 3356 dirotta P11, il prefisso di AS 174 (i due sono peer)
+AS 3356 announce 100.64.11.0/24;
+Simulate;
+AS 400205 show routes 100.64.11.0/24;
+AS 60598 show routes 100.64.11.0/24;
+AS 393838 show routes 100.64.11.0/24;
+Store;

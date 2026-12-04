@@ -1,0 +1,22 @@
+# Prove d'uso con 10 prefissi, file 03_ramo_type1.txt: ramo alternativo: gli stessi attaccanti di 01, ma con un Type-1.
+# Riparte da S0 e crea S5, S6. Prefissi e ruoli degli AS: vedi 00_base.txt.
+# Comando: python Main.py --snapshot-db prove10 --snapshot-id S0 --description description/prove_10/03_ramo_type1.txt
+# Ramo alternativo a 01: S5 e S6 sono figli di S0, come S1 e S2, e non li modificano.
+
+# S5: attacco Type-1 su P8: AS 6939 annuncia 6939 19124 invece di 6939
+# Da confrontare con S1: stesso attaccante e stessa vittima, ma un attacco di tipo diverso.
+Prepend with [19124], AS 6939 announce 100.64.8.0/24;
+Simulate;
+AS 400205 show routes 100.64.8.0/24;
+AS 60598 show routes 100.64.8.0/24;
+AS 393838 show routes 100.64.8.0/24;
+Store;
+
+# S6: attacco Type-1 su P2: AS 212940 annuncia 212940 15169 invece di 212940
+# Da confrontare con S2.
+Prepend with [15169], AS 212940 announce 100.64.2.0/24;
+Simulate;
+AS 400205 show routes 100.64.2.0/24;
+AS 60598 show routes 100.64.2.0/24;
+AS 393838 show routes 100.64.2.0/24;
+Store;

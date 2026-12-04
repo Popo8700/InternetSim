@@ -1,0 +1,64 @@
+# Prove d'uso con 10 prefissi, file 00_base.txt: annunci legittimi.
+#
+# Topologia: CAIDA, novembre 2026 (data/20261101.as-rel.txt). Prima di eseguire, in config.ini:
+# ASRelFilePath = data/20261101.as-rel.txt e batchSize = -1.
+#
+# Comandi, dalla cartella InternetSim, in quest'ordine e sempre sullo stesso database, nuovo:
+#   python Main.py --snapshot-db prove10 --description description/prove_10/00_base.txt
+#   python Main.py --snapshot-db prove10 --snapshot-id S0 --description description/prove_10/01_type0.txt
+#   python Main.py --snapshot-db prove10 --snapshot-id S2 --description description/prove_10/02_typeN.txt
+#   python Main.py --snapshot-db prove10 --snapshot-id S0 --description description/prove_10/03_ramo_type1.txt
+#   python Main.py --snapshot-db prove10 --snapshot-id S1     (ripresa nel mezzo di 01_type0.txt)
+#
+# I numeri degli snapshot sono assegnati in ordine di creazione: quelli scritti nei file valgono
+# se i comandi si eseguono in quest'ordine. Albero atteso:
+#
+#   S0 -+- S1 -+- S2 -- S3 -- S4    01, poi 02
+#       |      '- S7                ripresa di 01 da S1: deve coincidere con S2
+#       '- S5 -- S6                 03, ramo alternativo a 01
+#
+# I prefissi sono di fantasia, presi da 100.64.0.0/10: il terzo ottetto e' il numero del prefisso
+# (100.64.8.0/24 = P8). Non sono i prefissi reali degli AS che li annunciano. Ruoli calcolati dal
+# file di topologia. Non si usano community, policy di routing, ROV o altre policy non-BGP.
+# Ogni passo ha al piu' un evento per prefisso (vincolo C1 dei documenti di analisi).
+#
+# Origini legittime:
+#   P1   100.64.1.0/24    AS 3356    tier-1: nessun fornitore, 6.547 clienti, 81 peer
+#   P2   100.64.2.0/24    AS 15169   transito: 9 fornitori, 20 clienti, 303 peer
+#   P3   100.64.3.0/24    AS 3269    transito: 1 fornitore, 184 clienti, 25 peer
+#   P4   100.64.4.0/24    AS 26554   transito: 5 fornitori, 78 clienti, 15 peer
+#   P5   100.64.5.0/24    AS 23750   transito: 1 fornitore, 8 clienti
+#   P6   100.64.6.0/24    AS 204933  stub con 2 fornitori (3356, 6461)
+#   P7   100.64.7.0/24    AS 399295  stub con 3 fornitori (701, 7016, 11776)
+#   P8   100.64.8.0/24    AS 19124   stub con 1 fornitore (3356)
+#   P9   100.64.9.0/24    AS 265673  stub con 1 fornitore (264758)
+#   P10  100.64.10.0/24   AS 21944   stub con 2 fornitori (21559, 62913)
+#
+# Attaccanti (negli altri file):
+#   AS 6939    transito: 4 fornitori, 2.274 clienti, 8.082 peer
+#   AS 212940  stub con 2 fornitori (9198, 21299)
+#   AS 4657    transito: 9 fornitori, 121 clienti, 882 peer
+#   AS 9002    transito: 3 fornitori, 1.166 clienti, 1.175 peer
+#
+# Osservatori (show routes, solo lettura): stub con pochi vicini, per avere un output breve.
+#   AS 400205  stub con 3 fornitori (174, 6461, 6939)
+#   AS 60598   stub con 2 fornitori (2854, 8732)
+#   AS 393838  stub con 2 fornitori (5650, 11351)
+
+# S0: annunci legittimi dei 10 prefissi
+# Il primo Store; salva tutte le voci AS-prefisso (checkpoint).
+AS 3356 announce 100.64.1.0/24;
+AS 15169 announce 100.64.2.0/24;
+AS 3269 announce 100.64.3.0/24;
+AS 26554 announce 100.64.4.0/24;
+AS 23750 announce 100.64.5.0/24;
+AS 204933 announce 100.64.6.0/24;
+AS 399295 announce 100.64.7.0/24;
+AS 19124 announce 100.64.8.0/24;
+AS 265673 announce 100.64.9.0/24;
+AS 21944 announce 100.64.10.0/24;
+Simulate;
+AS 400205 show routes 100.64.8.0/24;
+AS 60598 show routes 100.64.8.0/24;
+AS 393838 show routes 100.64.8.0/24;
+Store;

@@ -1,0 +1,21 @@
+# Prove d'uso con 10 prefissi, file 02_typeN.txt: attacchi Type-N sulla linea principale.
+# Riparte da S2 e crea S3, S4. Prefissi e ruoli degli AS: vedi 00_base.txt.
+# Comando: python Main.py --snapshot-db prove10 --snapshot-id S2 --description description/prove_10/02_typeN.txt
+
+# S3: attacco Type-1 su P9: AS 4657 finge un collegamento diretto con la vittima
+# Percorso annunciato: 4657 265673. L'origine e' quella giusta, il primo collegamento e' falso.
+Prepend with [265673], AS 4657 announce 100.64.9.0/24;
+Simulate;
+AS 400205 show routes 100.64.9.0/24;
+AS 60598 show routes 100.64.9.0/24;
+AS 393838 show routes 100.64.9.0/24;
+Store;
+
+# S4: attacco Type-2 su P7: AS 9002 finge un collegamento con AS 7016, vero fornitore della vittima
+# Percorso annunciato: 9002 7016 399295. Il collegamento 7016-399295 esiste, 9002-7016 no.
+Prepend with [7016, 399295], AS 9002 announce 100.64.7.0/24;
+Simulate;
+AS 400205 show routes 100.64.7.0/24;
+AS 60598 show routes 100.64.7.0/24;
+AS 393838 show routes 100.64.7.0/24;
+Store;

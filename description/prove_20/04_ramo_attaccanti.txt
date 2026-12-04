@@ -1,0 +1,22 @@
+# Prove d'uso con 20 prefissi, file 04_ramo_attaccanti.txt: ramo alternativo: attaccanti diversi sulle stesse vittime.
+# Riparte da S0 e crea S7, S8. Prefissi e ruoli degli AS: vedi 00_base.txt.
+# Comando: python Main.py --snapshot-db prove20 --snapshot-id S0 --description description/prove_20/04_ramo_attaccanti.txt
+# Ramo alternativo a 01: S7 e S8 sono figli di S0.
+
+# S7: attacco Type-1 su P9 da parte di AS 4657, cliente di nove fornitori
+# Da confrontare con S3, dove lo stesso attacco su P9 viene dal tier-1 AS 6762.
+Prepend with [265673], AS 4657 announce 100.64.9.0/24;
+Simulate;
+AS 400205 show routes 100.64.9.0/24;
+AS 60598 show routes 100.64.9.0/24;
+AS 393838 show routes 100.64.9.0/24;
+Store;
+
+# S8: attacco Type-0 su P18 da parte di AS 6939 invece che dello stub AS 212940
+# Da confrontare con S1.
+AS 6939 announce 100.64.18.0/24;
+Simulate;
+AS 400205 show routes 100.64.18.0/24;
+AS 60598 show routes 100.64.18.0/24;
+AS 393838 show routes 100.64.18.0/24;
+Store;

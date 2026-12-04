@@ -1,0 +1,13 @@
+# Prove d'uso con 20 prefissi, file 03_ramo_competizione.txt: ramo alternativo: un secondo attaccante su P8.
+# Riparte da S1 e crea S6. Prefissi e ruoli degli AS: vedi 00_base.txt.
+# Comando: python Main.py --snapshot-db prove20 --snapshot-id S1 --description description/prove_20/03_ramo_competizione.txt
+# Ramo alternativo a S2: S6 e' figlio di S1.
+
+# S6: AS 4657 annuncia anche lui P8, gia' dirottato da AS 6939: le origini diventano tre
+# Da confrontare con S1, dove l'unico attaccante su P8 e' AS 6939.
+AS 4657 announce 100.64.8.0/24;
+Simulate;
+AS 400205 show routes 100.64.8.0/24;
+AS 60598 show routes 100.64.8.0/24;
+AS 393838 show routes 100.64.8.0/24;
+Store;
