@@ -517,8 +517,9 @@ class TestFailedStore(SnapshotTestCase):
 
 
 class TestUnusualEntries(SnapshotTestCase):
-    """The snapshot keeps the state as it is, anomalies included (A1): obsolete best routes,
-    needUpdateBest flags, an empty table with a default best route, entries with only the flag.
+    """The snapshot keeps the state as it is. Before the correction of A1 the withdrawals of S2 left unusual
+    entries (obsolete best routes, needUpdateBest flags, an empty table with a default best route, entries
+    with only the flag): now they must leave none (tests/test_withdrawals.py tests the withdrawals).
     S1 also changes three prefixes in parallel (4 threads) with the tracking active."""
 
     UNKNOWN = "198.18.9.0/24"
@@ -547,13 +548,13 @@ class TestUnusualEntries(SnapshotTestCase):
         self.assertEqual({f"{d['a']} {d['p']}" for d in self.ribDocuments(self.db, "S1")}, changed)
         self.assertEqual(self.rebuild(self.db, "S1"), self.first.dump("S1"))
 
-    def test_obsolete_best_routes_and_flags_are_saved(self):
+    def test_withdrawals_leave_no_obsolete_best_routes_or_flags(self):
         documents = {(d["a"], d["p"]): d for d in self.ribDocuments(self.db, "S2")}
-        self.assertTrue(any(isinstance(d.get("b"), dict) for d in documents.values()))  # best that is not a candidate
-        self.assertTrue(any(d.get("u") for d in documents.values()))
-        self.assertEqual(documents[(64510, self.UNKNOWN)]["r"], [])  # table created empty by the withdrawal
-        self.assertEqual(documents[(64510, self.UNKNOWN)]["b"], {"f": "", "p": "", "o": "", "l": 100, "c": ""})
-        self.assertEqual(documents[(64501, self.UNKNOWN)], {"s": "S2", "a": 64501, "p": self.UNKNOWN, "u": True})
+        self.assertFalse(any(isinstance(d.get("b"), dict) for d in documents.values()))  # every best route is a candidate
+        self.assertFalse(any(d.get("u") for d in documents.values()))
+        self.assertNotIn(self.UNKNOWN, self.first.dump("S2"))  # withdrawn without being announced: no entry
+        ofP = lambda dump: {key: line for key, line in entriesOf(dump).items() if key.endswith(" " + P)}
+        self.assertEqual(ofP(self.first.dump("S2")), ofP(self.first.dump("S0")))  # P as before the hijack
         self.assertEqual(self.rebuild(self.db, "S2"), self.first.dump("S2"))
 
     def test_store_without_changes_writes_an_empty_delta(self):

@@ -315,8 +315,9 @@ cdef class AS:
         else:
             locks[ASN].lock()
             
-            route = make_shared[Route](Route(prefix, 100, "", "IGP", ""))
-            routeTables[ASN].deleteRoute(route)
+            # The own route is removed like a received one (W message): the best route is chosen again in the
+            # second phase of the withdrawal (Engine.updateBestRoutes), which announces it to the neighbors
+            routeTables[ASN].withdrawRoute(string(""), prefix)
             
             locks[ASN].unlock()
 
@@ -766,6 +767,12 @@ cdef class AS:
                 message.get().type = "U"
                 processor.addMessage(message)
 
+            else:
+
+                # Not exported to this neighbor: as in updateBest, it is notified, so that it recalculates its best route
+                message = make_shared[Message](Message("T", peer, ASN, route.get().prefix))
+                processor.addMessage(message)
+
     @staticmethod
     cdef void updateBest(int ASN, int lastAS, const string& prefix, Processor processor) noexcept nogil:
         cdef:
@@ -967,7 +974,17 @@ cdef class AS:
             locks[ASN].unlock() 
 
             if (route != NULL):
-                AS.updateBestRoute(ASN, message.peer, route, processor)
+                # The new best route may come from another neighbor, if it was chosen again among the candidates:
+                # the export rules depend on the neighbor it comes from, as for the A messages
+                ASPath = route.get().ASPath
+                lastAS = stoi(ASPath.substr(0, ASPath.find(' ')))
+
+                p.first = ASN
+                q.first = lastAS
+                q.second = ASN
+                p.second = peerType[q]
+
+                AS.updateBestRoute(ASN, p, route, processor)
 
         elif strcmp(message.type, 'T') == 0:
 

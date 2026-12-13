@@ -111,7 +111,10 @@ shared_ptr<Route> RouteTable::updateBestRoute(shared_ptr<Route> route)
             }
 
             if (adjRIB.find(prefixKey) == adjRIB.end())
+            {
+                bestRoute.erase(prefixKey); // No candidate left: the best route, removed in the first phase, is obsolete
                 return nullptr;
+            }
 
             rt = make_shared<Route>();
             rt->prefix = prefix;
@@ -221,7 +224,11 @@ bool RouteTable::withdrawRoute(const string &peerAS, const string &prefix)
     shared_ptr<Route> route;
     route = make_shared<Route>();
 
-    needUpdateBest.insert(prefixKey);
+    // The entry is marked for the second phase only if its best route has been removed: removing another
+    // candidate does not change the best route. The AS that withdraws its own route (peerAS "") is always
+    // marked, because it has sent W messages to all its neighbors and starts the second phase
+    if (peerAS.empty())
+        needUpdateBest.insert(prefixKey);
 
     if (adjRIB.find(prefixKey) != adjRIB.end() && adjRIB[prefixKey].findRoute(peerAS, route))
     {
@@ -232,6 +239,7 @@ bool RouteTable::withdrawRoute(const string &peerAS, const string &prefix)
 
         if (peerAS == Trie::splitFirstAS(bestRoute[prefixKey].ASPath)) // The route will be propagated to other ASes
         {
+            needUpdateBest.insert(prefixKey);
             return true;
         }
         return false;

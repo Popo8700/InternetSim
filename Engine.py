@@ -435,10 +435,18 @@ class Engine:
                             needFetch.clear()
                             self.scheduler.process(self.threadNum)
                         
+                        withdrawals = []
+
                         while not tmpQueue.empty():
-                            self.scheduler.push(tmpQueue.get())
+                            task = tmpQueue.get()
+                            self.scheduler.push(task)
+
+                            if task[0] == "Withdraw":
+                                withdrawals.append(task)
 
                         self.scheduler.process(self.threadNum)
+
+                        self.updateBestRoutes(withdrawals)
 
                         if len(self.prefixInMem)==self.batchSize:
                             for AS in topology.ASes:
@@ -451,13 +459,34 @@ class Engine:
             
             else:
 
+                withdrawals = []
+
                 while not self.taskQueue.empty():
                     
-                    self.scheduler.push(self.taskQueue.get())
+                    task = self.taskQueue.get()
+                    self.scheduler.push(task)
+
+                    if task[0] == "Withdraw":
+                        withdrawals.append(task)
 
                 self.scheduler.process(self.threadNum)
 
+                self.updateBestRoutes(withdrawals)
+
         print("Simulation complete")
+
+    def updateBestRoutes(self, withdrawals):
+        """Second phase of the withdrawals, as for ROV (type "change" above). The first phase, now complete for
+        all the tasks, has removed with W messages the routes that depended on the withdrawn ones and has marked
+        the entries to recalculate (needUpdateBest). Now each AS that withdrew a prefix starts the recalculation:
+        the marked ASes choose their best route again among the remaining candidates and announce it to their
+        neighbors (U messages), or notify them (T messages) so that they do the same."""
+
+        for task in withdrawals:
+            self.scheduler.push(("UpdateBest", task[1], task[2]))
+
+        if withdrawals:
+            self.scheduler.process(self.threadNum)
 
     def storeSnapshot(self, topology, descriptionFilePath, lineNum):
         """Store; in snapshot mode: a new snapshot of the converged state; the tables stay in memory."""

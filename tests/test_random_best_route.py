@@ -250,8 +250,8 @@ class TestOtherCriteriaFirst(RandomBestRouteTestCase):
 
 # Changes of the candidate routes of STUB, whose providers A, B, C are the only providers of the origins
 # OA and OA2 (two origins of A), OB and the attacker X, which is in the Invalid-Set of the tests: the ROV
-# of STUB removes its route. Each step ends with Store;, so the runner dumps the state. The withdraw
-# command is not used: after it InternetSim does not compute the best routes again (known anomaly).
+# of STUB removes its route. Each step ends with Store;, so the runner dumps the state. The withdrawals
+# with randomBestRoute are tested in tests/test_withdrawals.py.
 A, B, C, STUB = 64521, 64522, 64519, 64520
 OA, OA2, OB, X = 64531, 64530, 64532, 64510
 UPDATES_TOPOLOGY = "".join(f"{x}|{y}|-1\n" for x, y in ((A, STUB), (B, STUB), (C, STUB), (A, OA), (A, OA2), (B, OB), (C, X)))
