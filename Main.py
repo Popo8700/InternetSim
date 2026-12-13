@@ -13,7 +13,7 @@ from Topology import Topology
 from Scheduler import Scheduler
 from AS import AS
 from Interpreter import Interpreter
-from Engine import Engine, offloadingEnabled
+from Engine import Engine, offloadingEnabled, randomBestRoute
 from Snapshot import SnapshotDB, SnapshotError, fileHash
 
 import argparse
@@ -80,6 +80,10 @@ def main(argv=None):
 
     if offloading and args.snapshot_db:
         raise SnapshotError("snapshots and offloading are alternative: set batchSize = -1 to use --snapshot-db")
+
+    # Last tie-break of the best route: the lowest peer ASN, or a random order of the ASNs drawn now
+    # (a restored snapshot brings back the order of its simulation, see SnapshotDB.restore)
+    AS.setRandomBestRoute(random.getrandbits(63) if randomBestRoute(config) else None)
 
     snapshots = None
     if args.snapshot_db:

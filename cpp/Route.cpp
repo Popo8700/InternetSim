@@ -1,4 +1,27 @@
 #include "Route.h"
+#include <random>
+
+bool Route::randomTieBreak = false;
+unsigned long long Route::tieBreakSeed = 0;
+
+void Route::setTieBreak(bool random, unsigned long long seed)
+{
+    randomTieBreak = random;
+    tieBreakSeed = seed;
+}
+
+unsigned long long Route::tieBreakKey(int peerAS)
+{
+    // Default: the ASN itself, so the lowest peer ASN wins.
+    // randomBestRoute = true: the first number of the standard generator mt19937_64 started from seed ^ ASN,
+    // i.e. a random order of the ASNs fixed by the seed. The C++ standard fixes the algorithm of the generator
+    // (the same numbers with every compiler), and the generator is local to the call: the same seed and ASN
+    // always give the same key, and the threads share nothing.
+    if (!randomTieBreak)
+        return peerAS;
+
+    return std::mt19937_64(tieBreakSeed ^ (unsigned long long)peerAS)();
+}
 
 Route::Route()
 {
@@ -119,7 +142,7 @@ bool Route::operator>(shared_ptr<Route> route)
         exit(EXIT_FAILURE);
     }
 
-    return peer1 < peer2;
+    return tieBreakKey(peer1) < tieBreakKey(peer2);
 }
 
 bool Route::operator<(shared_ptr<Route> route)
@@ -154,7 +177,7 @@ bool Route::operator<(shared_ptr<Route> route)
         exit(EXIT_FAILURE);
     }
 
-    return peer1 > peer2;
+    return tieBreakKey(peer1) > tieBreakKey(peer2);
 }
 
 bool Route::operator>(Route &route)
@@ -190,7 +213,7 @@ bool Route::operator>(Route &route)
         exit(EXIT_FAILURE);
     }
 
-    return peer1 < peer2;
+    return tieBreakKey(peer1) < tieBreakKey(peer2);
 }
 
 bool Route::operator<(Route &route)
@@ -225,7 +248,7 @@ bool Route::operator<(Route &route)
         exit(EXIT_FAILURE);
     }
 
-    return peer1 > peer2;
+    return tieBreakKey(peer1) > tieBreakKey(peer2);
 }
 
 bool RouteCmp::operator()(const shared_ptr<Route> lhs, const shared_ptr<Route> rhs) const
@@ -249,5 +272,5 @@ bool RouteCmp::operator()(const shared_ptr<Route> lhs, const shared_ptr<Route> r
     peer1 = stoi(Route::splitFirstAS(lhs->ASPath));
     peer2 = stoi(Route::splitFirstAS(rhs->ASPath));
 
-    return peer1 > peer2;
+    return Route::tieBreakKey(peer1) > Route::tieBreakKey(peer2);
 }

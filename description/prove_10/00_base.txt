@@ -8,7 +8,6 @@
 #   python Main.py --snapshot-db prove10 --snapshot-id S0 --description description/prove_10/01_type0.txt
 #   python Main.py --snapshot-db prove10 --snapshot-id S2 --description description/prove_10/02_typeN.txt
 #   python Main.py --snapshot-db prove10 --snapshot-id S0 --description description/prove_10/03_ramo_type1.txt
-#   python Main.py --snapshot-db prove10 --snapshot-id S1     (ripresa nel mezzo di 01_type0.txt)
 #
 # I numeri degli snapshot sono assegnati in ordine di creazione: quelli scritti nei file valgono
 # se i comandi si eseguono in quest'ordine. Albero atteso:

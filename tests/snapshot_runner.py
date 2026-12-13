@@ -1,15 +1,18 @@
 """Runs Main.main() in this process and writes the routing state to text files, for the snapshot tests.
 
-    python snapshot_runner.py DUMP_DIR [--fail-insert N] [--crash-before-commit] -- MAIN_ARGUMENTS...
+    python snapshot_runner.py DUMP_DIR [--seed N] [--fail-insert N] [--crash-before-commit] -- MAIN_ARGUMENTS...
 
 DUMP_DIR receives <snapshot id>.txt after every successful Store; (the state in memory at that
-moment), restored.txt after a restore and final.txt at the end. --fail-insert N makes the N-th
+moment), restored.txt after a restore, final.txt at the end and seed.txt, the seed of the random
+order of randomBestRoute (None in the default mode). --seed N seeds the Python random module
+before Main.main(), so that the seed it draws is reproducible. --fail-insert N makes the N-th
 insert_many of the run raise a MongoDB error; --crash-before-commit ends the process just before
 a snapshot becomes COMMITTED. The state is written by AS.dumpState(), which does not use the
 snapshot documents.
 """
 
 import os
+import random
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -59,6 +62,9 @@ def main():
 
         Collection.insert_many = failingInsertMany
 
+    if "--seed" in options:
+        random.seed(int(options[options.index("--seed") + 1]))
+
     if "--crash-before-commit" in options:
         updateOne = Collection.update_one
 
@@ -76,6 +82,8 @@ def main():
         sys.exit(f"Error: {e}")
 
     dump("final")
+    with open(os.path.join(dumpDir, "seed.txt"), "w", encoding="utf-8") as f:
+        f.write(str(AS.randomBestRouteSeed()))
 
 
 if __name__ == "__main__":

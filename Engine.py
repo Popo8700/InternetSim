@@ -37,6 +37,17 @@ def offloadingEnabled(config):
     raise ValueError(f"Invalid batchSize {batchSize}: use a positive number (offloading) or -1 (snapshots)")
 
 
+def randomBestRoute(config):
+    """randomBestRoute in config.ini, the last tie-break of the best route, between routes equal in localPref,
+    AS path length and origin: false (default, also when absent) for the peer with the lowest ASN, true for a
+    random one among them, each with the same probability (Route::tieBreakKey)."""
+
+    try:
+        return config.getboolean("Setting", "randomBestRoute", fallback=False)
+    except ValueError:
+        raise ValueError(f"Invalid randomBestRoute {config['Setting']['randomBestRoute']}: use true or false") from None
+
+
 def typeNTask(line, lineNum, topology):
     """The task of a Type-N announcement, "Prepend with [s1, ..., sN], AS H announce P;": H announces P to its
     neighbors with the fake AS path "H s1 ... sN", whose last AS sN is the apparent origin. "Prepend" is the

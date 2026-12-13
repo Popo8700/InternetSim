@@ -1,6 +1,7 @@
 import json
 
 from cython.operator cimport dereference as deref, preincrement as inc
+from Route cimport Route_randomTieBreak, Route_tieBreakSeed
 
 cdef class AS:
     def __cinit__(self, ASN):
@@ -1001,6 +1002,19 @@ cdef class AS:
 
     def getOriginAS(self, prefix):
         return routeTables[self.ASN].getOriginAS(prefix.encode("utf-8"))
+
+    # Last tie-break of the best route (randomBestRoute in config.ini, see Route::tieBreakKey).
+    # Set before simulating, never during a simulation.
+
+    @staticmethod
+    def setRandomBestRoute(seed):
+        """None: the lowest peer ASN wins (default). A number: the seed of the random order of the ASNs used instead."""
+        Route.setTieBreak(seed is not None, 0 if seed is None else seed)
+
+    @staticmethod
+    def randomBestRouteSeed():
+        """The seed set by setRandomBestRoute, or None for the lowest peer ASN."""
+        return Route_tieBreakSeed if Route_randomTieBreak else None
 
     # Snapshots. The routing tables live in this module, so every operation on them starts here.
     # Called only while no simulation is running.

@@ -42,7 +42,7 @@ Run the regression test on the two example descriptions:
 python3 -m unittest discover -s tests -v
 ```
 
-The same command runs `tests/test_snapshots.py` and `tests/test_typen.py`, end-to-end tests of the snapshots and of the Type-N announcements on topologies of 3 and 4 ASes. They need a MongoDB server on `localhost:27017` (otherwise they are skipped) and write only to temporary databases (`snaptest_*`, and `internetsim_test_*` for the offloading, selected through the `INTERNETSIM_MONGO_DB` environment variable), dropped at the end. Rebuild with `--force` after changing any file in `cpp/`: Cython does not track those files.
+The same command runs `tests/test_snapshots.py`, `tests/test_typen.py` and `tests/test_random_best_route.py`, end-to-end tests of the snapshots, of the Type-N announcements and of `randomBestRoute` on small topologies. They need a MongoDB server on `localhost:27017` (otherwise they are skipped) and write only to temporary databases (`snaptest_*`, and `internetsim_test_*` for the offloading, selected through the `INTERNETSIM_MONGO_DB` environment variable), dropped at the end. Rebuild with `--force` after changing any file in `cpp/`: Cython does not track those files.
 
 ### Offloading or versioned snapshots
 
@@ -90,6 +90,22 @@ The neighbors of 64510 receive the AS path `64510 64500` (Type-1); with `Prepend
 * Put the legitimate announcement and the attack on the same prefix in different steps (`Simulate;` in between): two announcements of the same prefix in one step depend on the threads.
 * The fake suffix exists only in that first announcement: if H re-announces P later (the refresh after a `Change routing policy` block on one of its sessions), its neighbors receive the plain path `H`, i.e. a Type-0.
 * Snapshots and offloading need nothing special: the fake routes are normal routes.
+
+### Last tie-break of the best route
+
+Between routes equal in local preference, AS path length and origin, InternetSim prefers the peer with the lowest ASN. `randomBestRoute` in the `[Setting]` section of `config.ini` changes only this last step:
+
+| `randomBestRoute` | Last tie-break |
+|---|---|
+| `false` (default, also when absent) | the peer with the lowest ASN |
+| `true` | a random peer among the equivalent ones, each with the same probability |
+
+Any other value is an error.
+
+* With `true`, every run draws a seed, which fixes a random order of all the ASNs (`Route::tieBreakKey` in `cpp/Route.cpp`). The comparison operators of `Route` compare the positions of the two peers in this order instead of their ASNs. Nothing is drawn while comparing: the same routes always give the same choice, the full and the incremental selection of the best route agree, and the threads only read the seed.
+* The order is the same for every AS and prefix of a run. Each choice is uniform over the runs, but it is not independent of the other choices of the same run: between the same two peers, the same one wins everywhere.
+* The first snapshot of a simulation saves the seed (`randomBestRouteSeed`), and every restore uses it again. A restore with a different `randomBestRoute` is refused. In the default mode the snapshot documents do not change.
+* This is an experimental option, not a BGP rule. BGP breaks the last ties with the BGP Identifier and the peer address, which InternetSim does not model.
 
 ### Windows
 

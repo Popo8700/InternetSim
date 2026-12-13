@@ -26,3 +26,11 @@ cdef extern from "../cpp/Route.h":
         bool operator<(shared_ptr[Route])
 
         bool operator<(Route&)
+
+        # Last tie-break of the operators (cpp/Route.cpp)
+        @staticmethod
+        void setTieBreak(bool, unsigned long long)
+
+    # Its static members, only read from Cython (set with Route.setTieBreak)
+    bool Route_randomTieBreak "Route::randomTieBreak"
+    unsigned long long Route_tieBreakSeed "Route::tieBreakSeed"

@@ -9,7 +9,6 @@
 #   python Main.py --snapshot-db prove20 --snapshot-id S2 --description description/prove_20/02_typeN.txt
 #   python Main.py --snapshot-db prove20 --snapshot-id S1 --description description/prove_20/03_ramo_competizione.txt
 #   python Main.py --snapshot-db prove20 --snapshot-id S0 --description description/prove_20/04_ramo_attaccanti.txt
-#   python Main.py --snapshot-db prove20 --snapshot-id S3     (ripresa nel mezzo di 02_typeN.txt)
 #
 # I numeri degli snapshot sono assegnati in ordine di creazione: quelli scritti nei file valgono
 # se i comandi si eseguono in quest'ordine. Albero atteso:

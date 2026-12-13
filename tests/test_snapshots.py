@@ -144,8 +144,10 @@ class SnapshotTestCase(unittest.TestCase):
         return name
 
     @classmethod
-    def simulate(cls, *args, description="nothing.txt", batchSize=-1, threads=4, invalidSet=False, env=None, runner=(), ok=True):
-        """Run Main.py (through the runner) in the temporary directory; returns a Run."""
+    def simulate(cls, *args, description="nothing.txt", batchSize=-1, threads=4, invalidSet=False, env=None, runner=(), ok=True,
+                 randomBestRoute=None):
+        """Run Main.py (through the runner) in the temporary directory; returns a Run.
+        randomBestRoute: the value written in config.ini, None to leave it out."""
         cls.runs += 1
         dumps = os.path.join(cls.tmp, f"run{cls.runs}")
         os.makedirs(dumps)
@@ -154,6 +156,7 @@ class SnapshotTestCase(unittest.TestCase):
             f"[Path]\nASRelFilePath = topology.txt\ndescriptionFilePath = {description}\n"
             + ("invalidSetFilePath = invalid.txt\n" if invalidSet else "")
             + f"\n[Setting]\nthreadNum = {threads}\nbatchSize = {batchSize}\n"
+            + (f"randomBestRoute = {randomBestRoute}\n" if randomBestRoute is not None else "")
         ))
 
         result = subprocess.run(

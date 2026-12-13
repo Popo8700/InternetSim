@@ -7,7 +7,8 @@ The database has two collections:
                {s: snapshot, a: AS, p: prefix, r: candidate routes, b: best route, u: needUpdateBest}
                or the tombstone {s, a, p, x: true} when the entry no longer exists
     snapshots  one document per snapshot: {_id, parentId, type, status, docs, entries,
-               config, description, inputs (root only)}
+               config, description, inputs (root only),
+               randomBestRouteSeed (root only, with randomBestRoute = true)}
 
 The first snapshot is a checkpoint (all the entries); the next ones are deltas (only the entries
 changed since the parent), until the deltas accumulated since the last checkpoint would exceed
@@ -162,6 +163,8 @@ class SnapshotDB:
                 snapshot["config"] = [list(p) for p in policies]
             if self.head is None:
                 snapshot["inputs"] = inputFingerprint(self.config)
+                if AS.randomBestRouteSeed() is not None:  # the random order of the ASNs, used again by every restore
+                    snapshot["randomBestRouteSeed"] = AS.randomBestRouteSeed()
 
             self.snapshots.insert_one(snapshot)
 
@@ -230,6 +233,14 @@ class SnapshotDB:
         root = next((s for s in snapshots.values() if s["parentId"] is None), None)
         if root is None or root.get("inputs") != inputFingerprint(self.config):
             raise SnapshotError("the input files (relationships, policies, AS-SET, ROV-Set, Invalid-Set) differ from those of the simulation")
+
+        # randomBestRoute: the saved best routes follow the order of the simulation (lowest ASN or the random
+        # order of its seed), and the next changes compare new routes with them: the order cannot change
+        seed = root.get("randomBestRouteSeed")
+        if (seed is None) != (AS.randomBestRouteSeed() is None):
+            raise SnapshotError(f"randomBestRoute must be {'false' if seed is None else 'true'} in config.ini, as in the simulation")
+        if seed is not None:
+            AS.setRandomBestRoute(seed)
 
         # Policy and ROV blocks of the description, applied again without simulating:
         # the routing tables in the snapshot already contain their effect
